@@ -10,15 +10,29 @@ async function captureScreenshot(
   deviceType: DeviceType,
 ): Promise<Buffer> {
   const device = DEVICES[deviceType];
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    channel: "chrome",
+    args: [
+      "--disable-blink-features=AutomationControlled",
+      "--no-sandbox",
+      "--enable-webgl",
+    ],
+  });
 
   try {
     const context = await browser.newContext({
       viewport: device.viewport,
       deviceScaleFactor: 2,
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     });
     const page = await context.newPage();
-    await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 });
+
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    await page.waitForTimeout(2000);
+
     const buffer = await page.screenshot({ fullPage: true, type: "png" });
     await context.close();
     return Buffer.from(buffer);
