@@ -1,0 +1,27 @@
+---
+description: Always use Bun instead of npm or npx
+alwaysApply: true
+---
+
+# Use Bun as Package Manager
+
+Always use **Bun** instead of npm or npx for all operations.
+
+## Command Mapping
+
+| Instead of        | Use              |
+|--------------------|------------------|
+| `npm install`      | `bun install`    |
+| `npm run <script>` | `bun run <script>` |
+| `npx <command>`    | `bunx <command>` |
+| `npm init`         | `bun init`       |
+| `npm add <pkg>`    | `bun add <pkg>`  |
+| `npm remove <pkg>` | `bun remove <pkg>` |
+| `npm test`         | `bun test`       |
+
+## Rules
+
+- Never suggest or run `npm` or `npx` commands
+- Use `bun add -d <pkg>` for dev dependencies (not `npm install --save-dev`)
+- Use `bunx` for one-off package execution (not `npx`)
+- Use `bun run` for scripts defined in `package.json`

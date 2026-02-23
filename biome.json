@@ -25,6 +25,9 @@
     "domains": {
       "next": "recommended",
       "react": "recommended"
+    },
+    "nursery": {
+      "noImgElement": "off"
     }
   },
   "assist": {
