@@ -7,6 +7,11 @@ export interface ScreenRegion {
   height: number;
 }
 
+export interface Viewport {
+  width: number;
+  height: number;
+}
+
 export interface DeviceConfig {
   id: DeviceType;
   label: string;
@@ -15,6 +20,7 @@ export interface DeviceConfig {
   imageWidth: number;
   imageHeight: number;
   screen: ScreenRegion;
+  viewport: Viewport;
 }
 
 export const DEVICES: Record<DeviceType, DeviceConfig> = {
@@ -26,6 +32,7 @@ export const DEVICES: Record<DeviceType, DeviceConfig> = {
     imageWidth: 1048,
     imageHeight: 2025,
     screen: { x: 110, y: 110, width: 828, height: 1792 },
+    viewport: { width: 414, height: 896 },
   },
   tablet: {
     id: "tablet",
@@ -35,6 +42,7 @@ export const DEVICES: Record<DeviceType, DeviceConfig> = {
     imageWidth: 2448,
     imageHeight: 3132,
     screen: { x: 200, y: 200, width: 2048, height: 2732 },
+    viewport: { width: 1024, height: 1366 },
   },
   computer: {
     id: "computer",
@@ -44,6 +52,7 @@ export const DEVICES: Record<DeviceType, DeviceConfig> = {
     imageWidth: 3460,
     imageHeight: 2060,
     screen: { x: 450, y: 230, width: 2560, height: 1600 },
+    viewport: { width: 1280, height: 800 },
   },
 };
 

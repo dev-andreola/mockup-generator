@@ -1,10 +1,31 @@
 import { type NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
+import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEVICES, ALL_DEVICE_TYPES, type DeviceType } from "@/lib/devices";
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
+async function captureScreenshot(
+  url: string,
+  deviceType: DeviceType,
+): Promise<Buffer> {
+  const device = DEVICES[deviceType];
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const context = await browser.newContext({
+      viewport: device.viewport,
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 });
+    const buffer = await page.screenshot({ fullPage: true, type: "png" });
+    await context.close();
+    return Buffer.from(buffer);
+  } finally {
+    await browser.close();
+  }
+}
 
 async function generateMockup(
   screenshotBuffer: Buffer,
@@ -14,12 +35,13 @@ async function generateMockup(
   const svgPath = join(process.cwd(), "public", device.svgPath);
   const frameSvg = readFileSync(svgPath);
 
-  const frameImage = await sharp(frameSvg, { density: 72 })
-    .png()
-    .toBuffer();
+  const frameImage = await sharp(frameSvg, { density: 72 }).png().toBuffer();
 
   const resizedScreenshot = await sharp(screenshotBuffer)
-    .resize(device.screen.width, device.screen.height, { fit: "cover", position: "top" })
+    .resize(device.screen.width, device.screen.height, {
+      fit: "cover",
+      position: "top",
+    })
     .png()
     .toBuffer();
 
@@ -52,28 +74,22 @@ async function generateMockup(
 
 export async function POST(request: NextRequest) {
   try {
-    const formData = await request.formData();
-    const file = formData.get("screenshot") as File | null;
-    const devicesParam = formData.get("devices") as string | null;
+    const body = await request.json();
+    const { url, devices: devicesParam } = body as {
+      url?: string;
+      devices?: string;
+    };
 
-    if (!file) {
+    if (!url || typeof url !== "string") {
       return NextResponse.json(
-        { error: "No screenshot file provided" },
+        { error: "No URL provided" },
         { status: 400 },
       );
     }
 
-    if (file.size > MAX_FILE_SIZE) {
+    if (!/^https?:\/\/.+/i.test(url)) {
       return NextResponse.json(
-        { error: "File too large. Maximum size is 20MB." },
-        { status: 400 },
-      );
-    }
-
-    const validTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
-    if (!validTypes.includes(file.type)) {
-      return NextResponse.json(
-        { error: "Invalid file type. Use PNG, JPEG, or WebP." },
+        { error: "Invalid URL. Must start with http:// or https://" },
         { status: 400 },
       );
     }
@@ -82,9 +98,9 @@ export async function POST(request: NextRequest) {
     if (!devicesParam || devicesParam === "all") {
       deviceTypes = [...ALL_DEVICE_TYPES];
     } else {
-      deviceTypes = devicesParam.split(",").filter(
-        (d): d is DeviceType => d in DEVICES,
-      );
+      deviceTypes = devicesParam
+        .split(",")
+        .filter((d): d is DeviceType => d in DEVICES);
     }
 
     if (deviceTypes.length === 0) {
@@ -94,12 +110,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const arrayBuffer = await file.arrayBuffer();
-    const screenshotBuffer = Buffer.from(arrayBuffer);
-
     const results: Record<string, string> = {};
 
     for (const deviceType of deviceTypes) {
+      const screenshotBuffer = await captureScreenshot(url, deviceType);
       const mockupBuffer = await generateMockup(screenshotBuffer, deviceType);
       const base64 = mockupBuffer.toString("base64");
       results[deviceType] = `data:image/png;base64,${base64}`;
@@ -108,6 +122,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ mockups: results });
   } catch (error) {
     console.error("Mockup generation error:", error);
+    const message =
+      error instanceof Error ? error.message : "Unknown error occurred";
+
+    if (message.includes("net::ERR_NAME_NOT_RESOLVED")) {
+      return NextResponse.json(
+        { error: "Could not reach the website. Check the URL and try again." },
+        { status: 400 },
+      );
+    }
+    if (message.includes("Timeout")) {
+      return NextResponse.json(
+        { error: "The website took too long to load. Try again later." },
+        { status: 504 },
+      );
+    }
+
     return NextResponse.json(
       { error: "Failed to generate mockup. Please try again." },
       { status: 500 },
